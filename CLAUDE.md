@@ -151,8 +151,8 @@ export function useItems() {
   return { items, isLoading: loading.isLoading, load }
 }
 ```
-Готовые файлы (плагин fetch, перехватчики, репозитории, `useExecutor`, `useLoading`, `useItems`,
-`types/api.ts`, проверены `nuxt typecheck`) — `skills/nuxt-frontend/templates/` этого шаблона.
+Образец рабочего кода (плагин fetch, перехватчики, репозитории, `useExecutor`, `useLoading`) —
+`superapp-shell/apps/shell`.
 
 ---
 
@@ -219,7 +219,7 @@ immutable — **только** файлам с хешем или версией 
 ## Новый проект — порядок
 
 1. `pnpm dlx nuxi init`, `ssr: false` (если не нужен SEO), `@nuxt/ui`, `.env.example` с `NUXT_PUBLIC_API_BASE`.
-2. Выбрать структуру (маленький/большой) и скопировать из `skills/nuxt-frontend/templates/`:
+2. Выбрать структуру (маленький/большой) и завести по образцу `superapp-shell/apps/shell`:
    `plugins/fetch/**`, `repositories/base.repository.ts`, `composables/useExecutor.ts`,
    `composables/useLoading.ts`, `types/api.ts`.
 3. Источник токена — в `plugins/fetch/interceptors/auth.ts` (`accessToken`, `onSessionOver`).
