@@ -109,7 +109,7 @@ app/
 - **URL API — только в репозиториях.** В компонентах, страницах, composables нет `$fetch`,
   `fetch`, `useFetch` с URL.
 - **`$api` — один `$fetch.create`** в `plugins/fetch/index.ts`: `baseURL` из
-  `runtimeConfig.public.apiBase`, `Accept: application/json`, таймаут 30 с, `retry: 0`.
+  `runtimeConfig.public.apiBase`, `Accept: application/json`, `retry: 0`.
 - Хуки ofetch **заменяют** друг друга, а не складываются → один `onResponseError`, внутри по
   очереди `errorInterceptor` и `authErrorInterceptor`.
 - `nuxtApp` захватывается в плагине и передаётся в перехватчики: после `await` `useNuxtApp()`
