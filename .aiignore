@@ -1,0 +1,26 @@
+# Секреты и локальное окружение
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.crt
+
+# Сборка и зависимости — генерируются, агенту читать незачем
+node_modules/
+.nuxt/
+.output/
+.data/
+dist/
+coverage/
+ios/App/App/public/
+android/app/src/main/assets/public/
+
+# Логи, кэши, IDE
+*.log
+.cache/
+.eslintcache
+.idea/
+.vscode/
+.DS_Store
