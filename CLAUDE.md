@@ -313,7 +313,20 @@ immutable — **только** файлам с хешем или версией 
 ## Стиль
 
 - Только `<script setup lang="ts">`, Composition API; Options API — нет.
-- `any`, `// @ts-ignore` — нельзя: `unknown` + сужение типов.
+- Порядок в `<script setup>`: импорты → `defineProps`/`defineEmits`/`defineModel` → composables →
+  `ref` → `computed` → функции → `watch` → хуки жизненного цикла.
+- Props и события — только через типы: `defineProps<{ item: Item; readonly?: boolean }>()`,
+  `defineEmits<{ save: [item: Item] }>()`; значения по умолчанию — деструктуризацией props;
+  v-model — `defineModel()`.
+- В шаблоне — не больше одного выражения: условие сложнее — в `computed` с именем (`canEdit`).
+  `v-for` — с `:key` по id; `v-if` и `v-for` на одном элементе не совмещать.
+- Компонент ≲ 200 строк — больше: выносить подкомпонент или composable.
+- `any`, `// @ts-ignore` — нельзя: `unknown` + сужение типов. `as` — только на границе с внешними
+  данными. Строковые объединения вместо `enum`: `type Status = 'draft' | 'active'`.
+- Булевы — `is`/`has`/`can`; обработчики — `onSave`, событие — `emit('save')`; методы
+  репозитория — `list`, `get`, `create`, `update`, `remove`. Composable возвращает объект.
+- Цвета — только из темы Nuxt UI (`primary`, `neutral`, `error`), без `#hex` и `text-red-500`;
+  сначала компонент Nuxt UI, свой — когда подходящего нет.
 - Формат — по линтеру проекта (mechta-site: с `;`, порядок `template → script`); в новых проектах —
   как superapp-shell: 2 пробела, одинарные кавычки, без `;`, trailing comma, ширина ~120.
 - Имена: компоненты `PascalCase.vue` с префиксом сущности, composables `useXxx.ts`, утилиты
@@ -336,13 +349,80 @@ immutable — **только** файлам с хешем или версией 
    токен `interceptors/auth.ts`.
 4. Первая сущность — по образцу `item.repository.ts` + `useItems.ts`.
 5. `nuxt.config.ts`: `compressPublicAssets`, `sourcemap.client: false`.
+6. husky + ESLint + typecheck — раздел «Проверка при коммите».
 
-## Перед коммитом
+## Проверка при коммите: husky + ESLint + typecheck
+
+Коммит не проходит, если ESLint (по изменённым файлам) или `nuxt typecheck` (по всему проекту)
+находят ошибки. `--no-verify` — только в аварии, с исправлением следующим коммитом.
 
 ```bash
-pnpm lint && pnpm typecheck && pnpm build   # lint — если скрипт есть в проекте
+pnpm add -D husky lint-staged eslint @nuxt/eslint typescript vue-tsc
+pnpm exec husky init            # .husky/pre-commit + скрипт prepare
 ```
-Коммит — императив, одна логическая правка, язык единый в рамках репы.
+
+```jsonc
+// package.json
+"scripts": {
+  "prepare": "husky",
+  "lint": "eslint .",
+  "lint:fix": "eslint . --fix",
+  "typecheck": "nuxt typecheck"
+},
+"lint-staged": {
+  "*.{ts,vue}": "eslint --fix"
+}
+```
+
+```sh
+# .husky/pre-commit
+pnpm exec lint-staged
+pnpm typecheck
+```
+
+```ts
+// nuxt.config.ts
+modules: ['@nuxt/eslint', '@nuxt/ui'],
+eslint: {
+  // формат новых проектов; в проекте со своим стилем (mechta-site: с `;`) — его настройки
+  config: { stylistic: { semi: false, quotes: 'single', commaDangle: 'always-multiline' } },
+},
+```
+
+```js
+// eslint.config.mjs
+import withNuxt from './.nuxt/eslint.config.mjs'
+
+export default withNuxt(
+  {
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/ban-ts-comment': 'error',
+      'vue/define-macros-order': ['error', { order: ['defineProps', 'defineEmits', 'defineModel'] }],
+      'vue/require-explicit-emits': 'error',
+      'vue/no-v-html': 'error',
+      'no-console': ['error', { allow: ['warn', 'error'] }],
+    },
+  },
+  {
+    // URL API — только в репозиториях и клиенте (FSD: 'app/entities/*/api/**', 'app/shared/api/**')
+    files: ['app/**/*.{ts,vue}'],
+    ignores: ['app/repositories/**', 'app/plugins/fetch/**'],
+    rules: {
+      'no-restricted-globals': ['error',
+        { name: '$fetch', message: 'Запросы — через репозиторий (app/repositories)' },
+        { name: 'useFetch', message: 'Запросы — через репозиторий (app/repositories)' },
+        { name: 'fetch', message: 'Запросы — через репозиторий (app/repositories)' },
+      ],
+    },
+  },
+)
+```
+
+- `.nuxt/eslint.config.mjs` генерируется Nuxt (`nuxt prepare` в `postinstall`) — сам файл не
+  коммитить.
+- CI повторяет то же: `pnpm lint && pnpm typecheck && pnpm build` — хук можно обойти, CI нет.
+- Коммит — императив, одна логическая правка, язык единый в рамках репы.
 
 ---
 
