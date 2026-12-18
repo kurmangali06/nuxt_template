@@ -16,7 +16,7 @@
 | Фреймворк | **Nuxt 4**, `ssr: false`, сборка `nuxt generate` (SSR — только публичному сайту с SEO) |
 | UI | **Nuxt UI 4** + **Tailwind CSS 4**, `ui: { fonts: false }` — шрифты без сети |
 | Иконки | `@iconify-json/lucide`, `icon.clientBundle.scan: true` — в бандле, без iconify API |
-| Язык | TypeScript strict, `nuxt typecheck` |
+| Язык | TypeScript strict, `vue-tsc --noEmit` |
 | Пакеты | **pnpm**, версия в `packageManager`, `--frozen-lockfile`, lockfile в репе |
 | Auth | `@mechta-dev/auth-js` (OIDC Code + PKCE S256) → `Authorization: Bearer` |
 | Node | 24 |
@@ -327,8 +327,9 @@ immutable — **только** файлам с хешем или версией 
   репозитория — `list`, `get`, `create`, `update`, `remove`. Composable возвращает объект.
 - Цвета — только из темы Nuxt UI (`primary`, `neutral`, `error`), без `#hex` и `text-red-500`;
   сначала компонент Nuxt UI, свой — когда подходящего нет.
-- Формат — по линтеру проекта (mechta-site: с `;`, порядок `template → script`); в новых проектах —
-  как superapp-shell: 2 пробела, одинарные кавычки, без `;`, trailing comma, ширина ~120.
+- Формат — ESLint проекта (`@antfu/eslint-config`, раздел «Проверка при коммите»): 2 пробела,
+  одинарные кавычки, порядок блоков `template → script → style`; `;` — как в проекте
+  (mechta-site — с `;`, новые — без).
 - Имена: компоненты `PascalCase.vue` с префиксом сущности, composables `useXxx.ts`, утилиты
   `camelCase.ts`, страницы — kebab/`[id]`.
 - `ref` — для примитивов и списков, `reactive` — для форм. Каждая асинхронная операция UI
@@ -349,59 +350,89 @@ immutable — **только** файлам с хешем или версией 
    токен `interceptors/auth.ts`.
 4. Первая сущность — по образцу `item.repository.ts` + `useItems.ts`.
 5. `nuxt.config.ts`: `compressPublicAssets`, `sourcemap.client: false`.
-6. husky + ESLint + typecheck — раздел «Проверка при коммите».
+6. husky + lint-staged + commitlint — раздел «Проверка при коммите».
 
-## Проверка при коммите: husky + ESLint + typecheck
+## Проверка при коммите: husky + lint-staged + commitlint
 
-Коммит не проходит, если ESLint (по изменённым файлам) или `nuxt typecheck` (по всему проекту)
-находят ошибки. `--no-verify` — только в аварии, с исправлением следующим коммитом.
+Как в mechta-site. Два хука: `pre-commit` — ESLint с автоисправлением по изменённым файлам и
+`vue-tsc` по всему проекту; `commit-msg` — формат сообщения (Conventional Commits). Ошибка в
+любом — коммит не проходит. `--no-verify` — только в аварии, с исправлением следующим коммитом.
 
 ```bash
-pnpm add -D husky lint-staged eslint @nuxt/eslint typescript vue-tsc
-pnpm exec husky init            # .husky/pre-commit + скрипт prepare
+pnpm add -D husky lint-staged eslint @antfu/eslint-config @commitlint/cli @commitlint/config-conventional typescript vue-tsc
+pnpm exec husky init
 ```
 
 ```jsonc
 // package.json
 "scripts": {
+  "postinstall": "nuxt prepare",
   "prepare": "husky",
   "lint": "eslint .",
-  "lint:fix": "eslint . --fix",
-  "typecheck": "nuxt typecheck"
-},
-"lint-staged": {
-  "*.{ts,vue}": "eslint --fix"
+  "type-check": "vue-tsc --noEmit"
 }
 ```
 
 ```sh
 # .husky/pre-commit
-pnpm exec lint-staged
-pnpm typecheck
+npx lint-staged
 ```
 
-```ts
-// nuxt.config.ts
-modules: ['@nuxt/eslint', '@nuxt/ui'],
-eslint: {
-  // формат новых проектов; в проекте со своим стилем (mechta-site: с `;`) — его настройки
-  config: { stylistic: { semi: false, quotes: 'single', commaDangle: 'always-multiline' } },
-},
+```sh
+# .husky/commit-msg
+npx --no-install commitlint --edit "$1"
 ```
 
 ```js
-// eslint.config.mjs
-import withNuxt from './.nuxt/eslint.config.mjs'
+// lint-staged.config.mjs
+export default {
+  '*.{vue,ts,js,json,yml,yaml,md}': ['eslint --fix'],
+  // функция, а не строка: vue-tsc запускается один раз на весь проект, без списка файлов
+  '*.{vue,ts}': () => 'vue-tsc --noEmit',
+}
+```
 
-export default withNuxt(
+```js
+// commitlint.config.js
+export default {
+  extends: ['@commitlint/config-conventional'],
+  rules: {
+    'header-max-length': [2, 'always', 150],
+    'body-max-line-length': [0, 'always'],
+    'footer-max-line-length': [0, 'always'],
+  },
+}
+```
+
+```js
+// eslint.config.js
+import antfu from '@antfu/eslint-config'
+
+export default antfu(
   {
+    vue: {
+      overrides: {
+        'vue/block-order': ['error', { order: ['template', 'script', 'style'] }],
+        'vue/max-attributes-per-line': ['error', { singleline: 2 }],
+        'vue/define-macros-order': ['error', { order: ['defineProps', 'defineEmits', 'defineModel'] }],
+        'vue/no-v-html': 'error',
+      },
+    },
+    typescript: {
+      overrides: {
+        'ts/no-explicit-any': 'error',
+        'ts/ban-ts-comment': 'error',
+      },
+    },
+    stylistic: {
+      indent: 2,
+      quotes: 'single',
+      semi: false, // mechta-site: true — в существующем проекте его значение
+      overrides: { 'style/brace-style': ['error', '1tbs', { allowSingleLine: true }] },
+    },
     rules: {
-      '@typescript-eslint/no-explicit-any': 'error',
-      '@typescript-eslint/ban-ts-comment': 'error',
-      'vue/define-macros-order': ['error', { order: ['defineProps', 'defineEmits', 'defineModel'] }],
-      'vue/require-explicit-emits': 'error',
-      'vue/no-v-html': 'error',
-      'no-console': ['error', { allow: ['warn', 'error'] }],
+      'node/prefer-global/process': 'off',
+      'no-console': ['warn', { allow: ['info', 'error', 'warn'] }],
     },
   },
   {
@@ -419,10 +450,12 @@ export default withNuxt(
 )
 ```
 
-- `.nuxt/eslint.config.mjs` генерируется Nuxt (`nuxt prepare` в `postinstall`) — сам файл не
-  коммитить.
-- CI повторяет то же: `pnpm lint && pnpm typecheck && pnpm build` — хук можно обойти, CI нет.
-- Коммит — императив, одна логическая правка, язык единый в рамках репы.
+- Сообщение коммита — Conventional Commits: `feat: …`, `fix: …`, `refactor: …`, `chore: …`,
+  с областью по желанию (`feat(cart): …`); заголовок ≤ 150 символов, одна логическая правка.
+- Prettier не нужен: формат держит ESLint (`stylistic`).
+- CI повторяет то же: `pnpm lint && pnpm type-check && pnpm build` — хук можно обойти, CI нет.
+- Свои проверки добавляются строкой в `lint-staged.config.mjs` (в mechta-site — `dom-check`
+  по числу DOM-узлов изменённых компонентов).
 
 ---
 
