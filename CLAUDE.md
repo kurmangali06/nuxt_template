@@ -153,20 +153,51 @@ app/
 вызов — репозиторий. Ленивый вариант не блокирует переход: страница открывается сразу, пока идёт
 запрос — `status === 'pending'` (скелетон).
 
-- **`watch: [...]`** — список реактивных переменных (фильтры, страница, `route.query`, локаль):
-  при изменении любой запрос повторяется сам. Свой `watch(…, () => refresh())` не писать.
-- **Ключ — уникальный и зависит от параметров**: функция ``() => `items-${page.value}` ``. Смена
-  ключа — новый запрос и отдельный кэш; ключ-строка, собранная один раз, отдаёт кэш старых
-  параметров. В `watch` — то, что влияет на запрос, но в ключ не входит.
+- **`watch: [...]`** — реактивные переменные, от которых зависит запрос, но которых нет в ключе
+  (например, локаль): при изменении запрос повторяется сам. Свой `watch(…, () => refresh())` не
+  писать.
+- **Ключ — свой, уникальный и из всех параметров запроса**: функция
+  ``() => `items-${page.value}-${search.value}` ``. Смена ключа — новый запрос (старые данные
+  удаляются, если больше никому не нужны). Ключ-строка, собранная один раз, держит данные старых
+  параметров. Без своего ключа Nuxt генерирует его по месту вызова — в composable это ломается.
+- **Один ключ — общие `data`/`error`/`status`** во всех компонентах, где вызван composable;
+  handler, `transform`, `default`, `deep`, `pick` у них должны совпадать (иначе предупреждение
+  в dev). Поэтому всё, от чего зависит запрос, — в ключе; фильтры, общие для нескольких
+  компонентов, — в `useState('<entity>.<field>')`, а не в локальном `ref` composable.
 - `default: () => []` — без `null` в шаблоне; `transform` — привести ответ к виду для UI.
 - `server: false` — для данных, которым нужен вход пользователя (кабинет); в SPA (`ssr: false`)
   не важно.
 - `data`, `status`, `error`, `refresh` — из результата; ошибку показать в UI (`error.value`), тоста
   сам по себе нет.
 - **Не откладывать запрос до `onMounted`** и не делать `immediate: false` + `execute()` — это
-  пустой экран и лишний кадр до сети. Вызов — на верхнем уровне `setup`/composable.
-- Повторный заход с тем же ключом отдаёт кэш без запроса; свежие данные — `refresh()` после
-  изменения или `getCachedData: () => undefined`.
+  пустой экран и лишний кадр до сети. Composable вызывается синхронно на верхнем уровне
+  `<script setup>`, не в обработчике и не после `await` в другой функции.
+- **`await` — только в `<script setup>` страницы, не внутри composable.** Ждать нужно, когда
+  данные обязаны быть до рендера: SEO, 404, заголовок страницы — тогда `useAsyncData` (не lazy),
+  а `await` выносится в `setup`. Такой composable возвращает результат `useAsyncData` как есть, без
+  `await` и без распаковки в новый объект — иначе в `setup` его не дождаться (пример `useItem`
+  ниже). Composable без ожидания (`useItems`) может отдавать свой объект. В `<script setup>` контекст Nuxt
+  после `await` восстанавливается, в обычной функции — нет.
+- Кэш: по умолчанию данные берутся из payload только при SSR/prerender (как в mechta-site — повторный
+  заход без запроса). В SPA (`ssr: false`) повторный заход на страницу запрашивает заново. После
+  изменения — `refresh()`.
+
+```ts
+// app/composables/useItem.ts — без await, результат как есть
+export function useItem(id: MaybeRefOrGetter<string>) {
+  return useAsyncData(
+    () => `item-${toValue(id)}`,
+    () => itemRepository.get(toValue(id)),
+  )
+}
+
+// app/pages/item/[id].vue — await в setup: данные нужны до рендера (404, заголовок)
+const route = useRoute()
+const { data: item, error } = await useItem(() => route.params.id as string)
+if (error.value?.statusCode === 404)
+  throw createError({ statusCode: 404 })
+useSeoMeta({ title: () => item.value?.name })
+```
 
 ```ts
 // app/repositories/item.repository.ts
@@ -174,6 +205,9 @@ export class ItemRepository extends BaseRepository {
   constructor() { super('item') }
   async list(params: ListParams) {
     return await this.$fetch<ListRep<Item>>(`/${this.resource}`, { method: 'GET', query: params })
+  }
+  async get(id: string) {
+    return await this.$fetch<Item>(`/${this.resource}/${id}`, { method: 'GET' })
   }
   async remove(id: string) {
     return await this.$fetch<void>(`/${this.resource}/${id}`, { method: 'DELETE' })
@@ -185,14 +219,14 @@ export const itemRepository = new ItemRepository()
 export function useItems() {
   const route = useRoute()
   const page = computed(() => Number(route.query.page ?? 0))
-  const search = ref('')
+  // фильтр общий для всех, кто вызвал useItems, — в useState, не в локальном ref
+  const search = useState('items.search', () => '')
 
-  // чтение: перезапрос при смене page и search
+  // чтение: ключ из всех параметров — смена page или search сама перезапрашивает список
   const { data: items, status, error, refresh } = useLazyAsyncData(
-    () => `items-${page.value}`,
+    () => `items-${page.value}-${search.value}`,
     () => itemRepository.list({ page: page.value, page_size: 50, search: search.value }),
     {
-      watch: [search],
       default: () => [] as Item[],
       transform: rep => rep.results,
     },
