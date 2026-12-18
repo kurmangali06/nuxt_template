@@ -95,7 +95,7 @@ app/
 - `$api`: `baseURL` = `runtimeConfig.public.apiBase`; Bearer из `$auth`; на 401 — одно обновление
   токена и один повтор, затем вход. Таймаута по умолчанию нет.
 - Ответы в `snake_case`; пагинация — `page` с 0, `page_size`.
-- Подробно — скилл `nuxt-api`.
+- Подробно — скилл `nuxt-frontend`, раздел «Запросы к API».
 
 ---
 
@@ -221,7 +221,8 @@ app/
 клиентских sourcemaps нет. Сервер, который раздаёт сборку: `.br`/`.gz` по `Accept-Encoding` с
 `Vary: Accept-Encoding`; immutable — только файлам с хешем, `index.html` и
 `/_nuxt/builds/latest.json` — `no-cache`, `/config.js` и `/api/*` — `no-store`; несуществующий
-путь → `200.html` (SPA). Подробно — скилл `nuxt-delivery`.
+путь → `200.html` (SPA). Подробно — скилл `nuxt-frontend`,
+раздел «Сборка и доставка».
 
 ---
 
@@ -233,20 +234,22 @@ pnpm lint:fix  →  pnpm type-check  →  pnpm build  →  git commit
 - `pre-commit` (husky + lint-staged): `eslint --fix` по изменённым файлам и `nuxt typecheck`.
 - `commit-msg` (commitlint): Conventional Commits — `feat: …`, `fix: …`, `refactor: …`, `chore: …`,
   заголовок ≤ 150 символов, одна логическая правка. `--no-verify` — только в аварии.
-- Настройка и правила линтера — скилл `nuxt-commit-checks`.
+- Настройка и правила линтера — скилл `nuxt-frontend`, раздел «Проверка при коммите».
 
 ---
 
-## Скиллы
+## Скилл
 
-| Скилл | Когда |
+Подробности под задачу — в одном файле, скилле [`nuxt-frontend`](https://github.com/kurmangali06/nuxt_template/blob/main/skills/nuxt-frontend/SKILL.md):
+
+| Раздел | Когда читать |
 |---|---|
-| [`nuxt-api`](https://github.com/kurmangali06/nuxt_template/tree/main/skills/nuxt-api/SKILL.md) | новый запрос, репозиторий, загрузка данных, 401, ошибки API |
-| [`nuxt-delivery`](https://github.com/kurmangali06/nuxt_template/tree/main/skills/nuxt-delivery/SKILL.md) | `nuxt.config`, бандл, сжатие, кэш, «старая версия после деплоя» |
-| [`nuxt-commit-checks`](https://github.com/kurmangali06/nuxt_template/tree/main/skills/nuxt-commit-checks/SKILL.md) | husky, ESLint, commitlint, формат кода |
-| [`nuxt-new-project`](https://github.com/kurmangali06/nuxt_template/tree/main/skills/nuxt-new-project/SKILL.md) | новый проект из шаблона или перевод старого на стандарт |
+| «Запросы к API» | новый запрос, репозиторий, загрузка данных, 401, ошибки API; код плагина fetch и composables |
+| «Сборка и доставка» | `nuxt.config`, бандл, сжатие, кэш, «старая версия после деплоя» |
+| «Проверка при коммите» | husky, ESLint, commitlint, формат кода |
+| «Новый фронт-проект» | новый проект из шаблона или перевод старого на стандарт |
 
-Ставятся `install.sh` из `kurmangali06/nuxt_template` (симлинки в `~/.claude/skills`). Агент без
+Ставится `install.sh` из `kurmangali06/nuxt_template` (симлинк в `~/.claude/skills`). Агент без
 поддержки скиллов читает `SKILL.md` по ссылке перед задачей.
 
 ---

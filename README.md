@@ -4,7 +4,7 @@
 [`rendau/gotemplate`](https://github.com/rendau/gotemplate): генерирует готовый проект со
 стандартной структурой Nuxt, слоем репозиториев, клиентом API, входом по OIDC, проверкой при
 коммите и `AGENTS.md`, где описано устройство проекта для ИИ-агентов. В этом же репозитории —
-скиллы под задачи (как [`rendau/go-service-skill`](https://github.com/rendau/go-service-skill)).
+скилл под задачи (как [`rendau/go-service-skill`](https://github.com/rendau/go-service-skill)).
 
 ## Требования
 
@@ -53,14 +53,16 @@ pnpm dev
 Сгенерированный проект проверен: `pnpm install`, `pnpm lint`, `pnpm type-check`, `pnpm build` и
 хуки коммита проходят.
 
-## Скиллы
+## Скилл
 
-| Скилл | Про что |
+Все подробности под задачи — в одном файле [`skills/nuxt-frontend/SKILL.md`](skills/nuxt-frontend/SKILL.md):
+
+| Раздел | Про что |
 |---|---|
-| [`nuxt-api`](skills/nuxt-api/SKILL.md) | Запросы: цепочка компонент → composable → `useLazyAsyncData` / `useExecutor` → репозиторий → `$api`; ключ и `watch`, `await` только в `setup`, ошибки; код плагина fetch и composables в `references/` |
-| [`nuxt-delivery`](skills/nuxt-delivery/SKILL.md) | Сборка и доставка: чанки, sourcemaps, вес бандла, gzip/brotli, Cache-Control, `chunkError` |
-| [`nuxt-commit-checks`](skills/nuxt-commit-checks/SKILL.md) | husky + lint-staged + commitlint + ESLint (`@antfu/eslint-config`) |
-| [`nuxt-new-project`](skills/nuxt-new-project/SKILL.md) | Где держать фронт, генерация из шаблона, первые шаги, перевод старого проекта |
+| Запросы к API | цепочка компонент → composable → `useLazyAsyncData` / `useExecutor` → репозиторий → `$api`; ключ и `watch`, `await` только в `setup`, ошибки; код репозитория, composables и плагина fetch |
+| Сборка и доставка | чанки, sourcemaps, вес бандла, gzip/brotli, Cache-Control, `chunkError` |
+| Проверка при коммите | husky + lint-staged + commitlint + ESLint (`@antfu/eslint-config`), `nuxt typecheck` |
+| Новый фронт-проект | где держать фронт, генерация из шаблона, первые шаги, перевод старого проекта |
 
 ```bash
 git clone https://github.com/kurmangali06/nuxt_template.git ~/projects/nuxt_template
@@ -69,10 +71,10 @@ SKILLS_DIR=~/.codex/skills ~/projects/nuxt_template/install.sh   # другой 
 ```
 
 Повторный запуск безопасен: чужие папки с тем же именем не трогает, симлинки на удалённые скиллы
-убирает. Агент без поддержки скиллов читает нужный `SKILL.md` по ссылке из `AGENTS.md` проекта.
+убирает. Агент без поддержки скиллов читает `SKILL.md` по ссылке из `AGENTS.md` проекта.
 
 ## Приоритет
 
-`AGENTS.md` проекта → скиллы этого репозитория → глобальные скиллы rendau/go-service-skill там,
+`AGENTS.md` проекта → скилл `nuxt-frontend` → глобальные скиллы rendau/go-service-skill там,
 где не противоречат. Скилл `golang-frontend` (один чанк, фронт в `web/`, токен в куке) с этим
 стандартом не совместим и не применяется.
