@@ -1,38 +1,73 @@
 ---
 name: nuxt-new-project
 description: >
-  Создание нового фронт-проекта на Nuxt 4: монорепа apps/<name> или отдельная репа, выбор
-  структуры (маленький — стандартная Nuxt + repositories + plugins/fetch, большой — FSD), стартовые
-  файлы (плагин fetch, BaseRepository, useExecutor, useLoading, types/api.ts), вход через
-  SDK OIDC, рантайм-конфиг /config.js, сжатие и проверки при коммите, AGENTS.md в корень.
-  Используй этот скилл ВСЕГДА когда задача: создать новый фронт, админку, кабинет, мини-приложение,
-  новый Nuxt-проект или apps/<name>, перенести существующий фронт на этот стандарт.
-  Триггеры: новый проект, nuxi init, новая админка, новый кабинет, apps/, шаблон, scaffold,
-  перевести на шаблон, миграция фронта.
+  Создание нового фронт-проекта на Nuxt 4 из cookiecutter-шаблона kurmangali06/nuxt_template:
+  где держать фронт (монорепа apps/<name> или отдельная репа), генерация проекта, первые шаги
+  (env, вход по OIDC, своя сущность вместо примера item, «Особенности проекта» в AGENTS.md),
+  перевод существующего фронта на этот стандарт.
+  Используй этот скилл ВСЕГДА когда задача: создать новый фронт, админку, кабинет,
+  мини-приложение, новый Nuxt-проект или apps/<name>, сгенерировать проект из шаблона, перенести
+  существующий фронт на стандарт.
+  Триггеры: новый проект, cookiecutter, nuxt_template, nuxi init, новая админка, новый кабинет,
+  apps/, шаблон, scaffold, перевести на шаблон, миграция фронта.
 ---
 
 # Новый фронт-проект
 
-1. `pnpm dlx nuxi init`, `ssr: false` (если не нужен SEO), `@nuxt/ui`, `.env.example` с `NUXT_PUBLIC_API_BASE`.
-2. Выбрать структуру (маленький/большой) и завести `plugins/fetch/**` (код — скилл `nuxt-api`,
-   `references/fetch-plugin.md`),
-   `repositories/base.repository.ts`, `composables/useExecutor.ts`, `composables/useLoading.ts`,
-   `types/api.ts`.
-3. Подключить SDK входа: его плагин кладёт `$auth` (`getToken`, `refresh`, `login`), оттуда берёт
-   токен `interceptors/auth.ts`.
-4. Первая сущность — по образцу `item.repository.ts` + `useItems.ts` (чтение — `useLazyAsyncData`).
-5. `nuxt.config.ts`: `compressPublicAssets`, `sourcemap.client: false`.
-6. husky + lint-staged + commitlint — скилл `nuxt-commit-checks`.
-7. Скопировать в корень `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`, `.aiignore` из
-   `kurmangali06/nuxt_template` и заполнить в `AGENTS.md` раздел «Особенности проекта».
+## Где держать фронт
 
-Связанные скиллы: `nuxt-api` (шаги 2–4), `nuxt-delivery` (шаг 5), `nuxt-commit-checks` (шаг 6).
+**По умолчанию — в монорепе** с бэкендом, `apps/<name>/`: изменение API и UI — один PR, один образ
+и деплой, same-origin без CORS, один билд на все стенды. Админки, кабинеты, внутренние
+инструменты — всегда так.
+
+**Отдельная репа** — только если: фронт ходит в несколько бэкендов (портал/BFF); у него своя
+команда и частые релизы без бэка; публичный сайт с SSR/SEO или деплой на CDN; это npm-библиотека
+или виджет.
+
+## Генерация из шаблона
+
+```bash
+pipx install cookiecutter                       # или brew install cookiecutter
+cd apps                                         # в монорепе; для отдельной репы — куда угодно
+cookiecutter gh:kurmangali06/nuxt_template
+```
+
+| Вопрос | По умолчанию | Что задаёт |
+|---|---|---|
+| `project_name` | `Admin` | название: заголовок страницы, `app.config.ts`, `AGENTS.md` |
+| `project_slug` | из названия | папка и `name` в `package.json` |
+| `description` | `Админка на Nuxt 4` | описание |
+| `api_base` | `/api` | адрес API (`runtimeConfig.public.apiBase`) и путь dev-прокси |
+| `dev_api_target` | `http://localhost:8080` | куда `pnpm dev` проксирует API |
+
+Что получится: Nuxt 4 SPA + Nuxt UI 4 со стандартной структурой Nuxt и нашими отличиями —
+`repositories/`, `plugins/fetch/` (один `$api`, Bearer, 401), `useExecutor`/`useLoading`, вход по
+OIDC (`oidc-client-ts`), `/config.js` для стендов, пример сущности `item` (список, карточка),
+husky + lint-staged + commitlint + ESLint, `AGENTS.md` с описанием проекта, `.claude/settings.json`
+и `.aiignore`.
+
+## Первые шаги
+
+1. `cd <project_slug> && git init` (если не в монорепе) `&& pnpm install` — ставит husky.
+2. `cp .env.example .env`: `DEV_API_TARGET` — адрес бэкенда; для входа — `NUXT_PUBLIC_OIDC_*`
+   (пустой issuer — вход выключен).
+3. `pnpm dev` — открыть `http://localhost:3000`.
+4. Первая сущность — по образцу `item` (скилл `nuxt-api`): `types/api.ts` → репозиторий →
+   composable → страница. Пример `item` после этого удалить.
+5. Заполнить в `AGENTS.md` раздел «Особенности проекта»: назначение, API, стенды, кто раздаёт
+   сборку, отступления от стандарта с причиной.
+6. Сервер, который раздаёт сборку, — по скиллу `nuxt-delivery` (`.br/.gz`, Cache-Control,
+   `/config.js`, SPA-фолбэк на `200.html`).
+7. Проверить: `pnpm lint && pnpm type-check && pnpm build`, первый коммит — `chore: …`.
 
 ## Перевод существующего проекта на стандарт
 
-1. Запросы в обход репозиториев — найти (`$fetch`, `useFetch`, `fetch(` вне `repositories/` и
-   `plugins/fetch/`) и перенести в репозитории по одному ресурсу.
-2. Каждое отступление от стандарта, продиктованное проектом (несколько бэкендов, свой адрес API,
-   загрузки с прогрессом), записать в «Особенности проекта» с причиной.
-3. Проверить на стенде: вход, 401 → обновление токена → повтор, окончательно истёкшая сессия,
+1. Сгенерировать пустой проект из шаблона рядом и переносить в него по разделам — или в старом
+   проекте взять из шаблона `plugins/fetch/`, `repositories/base.repository.ts`, `useExecutor`,
+   `useLoading`, `types/api.ts`, конфиги линтера и хуков, `AGENTS.md`.
+2. Запросы в обход репозиториев — найти (`$fetch`, `useFetch`, `fetch(` вне `repositories/` и
+   `plugins/fetch/`; ESLint из шаблона покажет их сам) и перенести в репозитории по ресурсу.
+3. Каждое отступление, продиктованное проектом (несколько бэкендов, свой адрес API, загрузки с
+   прогрессом через XHR), записать в «Особенности проекта» с причиной.
+4. Проверить на стенде: вход, 401 → обновление токена → повтор, окончательно истёкшая сессия,
    самые долгие операции, WebView (если фронт открывается из мобильного приложения).

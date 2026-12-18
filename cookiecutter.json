@@ -1,0 +1,17 @@
+{
+  "project_name": "Admin",
+  "project_slug": "{{ cookiecutter.project_name.lower().replace(' ', '-') }}",
+  "description": "Админка на Nuxt 4",
+  "api_base": "/api",
+  "dev_api_target": "http://localhost:8080",
+  "_copy_without_render": [
+    "*.vue",
+    "app/**/*.ts",
+    ".husky/*",
+    "eslint.config.js",
+    "lint-staged.config.mjs",
+    "commitlint.config.js",
+    ".claude/*",
+    "public/*"
+  ]
+}
