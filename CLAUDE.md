@@ -47,30 +47,35 @@ UI-кит, CSS-препроцессоры, moment/lodash (есть `Intl` и н�
 | Сущностей / страниц | до ~7 / до ~20 | больше, растёт |
 | Команда | 1–2 человека | несколько, параллельно |
 | Образец | `superapp-shell/apps/shell` | `mechta-site` |
-| Структура | папки Nuxt + `repositories/` + `plugins/fetch/` | FSD |
+| Структура | стандартная Nuxt 4 + `repositories/` + `plugins/fetch/` | FSD |
 
 Не уверен — **маленький**: переход на большой механический, обратно — нет. Промежуточных структур
 не выдумывать, FSD в админку на 5 страниц не тащить.
 
-### Маленький
-```
-app/
-  app.vue  app.config.ts  error.vue  assets/css/main.css  layouts/default.vue
-  pages/                        тонкие: разметка + вызов composable
-  components/                   PascalCase с префиксом сущности: ItemCard.vue, ItemForm.vue
-  composables/                  useExecutor.ts, useLoading.ts, useItems.ts (один на сущность)
-  repositories/                 base.repository.ts, item.repository.ts (один на ресурс API)
-  plugins/
-    00.app-config.client.ts     настройки стенда из /config.js (если фронт раздаёт Go)
-    fetch/index.ts              $fetch.create → provide('api')
-    fetch/interceptors/         auth.ts, error.ts, types.ts
-  middleware/auth.global.ts
-  types/api.ts                  ApiError, ApiErrorBody, ListRep, DTO
-  utils/                        чистые функции без Nuxt
-```
-- Компонент не импортирует репозиторий — только composable.
-- Общее состояние между страницами — `useState('<entity>.<field>')` внутри composable.
-- `utils/` и `types/` автоимпортируются; репозитории импортировать явно (`~/repositories/...`).
+### Маленький — стандартная структура Nuxt 4
+
+Берётся **дефолтная структура папок Nuxt 4** (`app/` с `pages/`, `components/`, `composables/`,
+`layouts/`, `middleware/`, `plugins/`, `utils/`, `assets/`, `public/` — по
+[документации Nuxt](https://nuxt.com/docs/guide/directory-structure)) со всеми её соглашениями:
+файловый роутинг, автоимпорт, порядок плагинов по префиксу. Своих папок и слоёв поверх не
+придумывать. Отличия Mechta — только эти:
+
+| Что добавляем | Где | Зачем |
+|---|---|---|
+| Репозитории | `app/repositories/` — `base.repository.ts` + `<resource>.repository.ts` | все URL API в одном месте, один файл на ресурс |
+| Клиент API | `app/plugins/fetch/` — `index.ts` + `interceptors/{auth,error,types}.ts` | один `$api`: токен, 401, ошибки |
+| Обёртка запросов | `app/composables/useExecutor.ts`, `useLoading.ts` | лоадер, тост, обработка ошибки одинаково везде |
+| Типы API | `app/types/api.ts` | `ApiError`, `ListRep`, DTO в `snake_case` |
+| Доступ к страницам | `app/middleware/auth.global.ts` | вход через `@mechta-dev/auth-js`, проверка роли |
+| Настройки стенда | `app/plugins/00.app-config.client.ts` | только если фронт раздаёт Go через `/config.js` |
+
+Правила поверх стандартной структуры:
+- Страница тонкая: разметка + вызов composable. Компонент не импортирует репозиторий — только
+  composable сущности (`useItems.ts`).
+- Общее состояние между страницами — `useState('<entity>.<field>')` внутри composable, без Pinia.
+- Компоненты — `PascalCase` с префиксом сущности: `ItemCard.vue`, `ItemForm.vue`.
+- Автоимпорт Nuxt — только `composables/`, `utils/`, `components/`. Репозитории и типы
+  импортировать явно: `~/repositories/item.repository`, `import type { Item } from '~/types/api'`.
 - Рост (>7 сущностей или параллельная работа): `repositories/x` → `entities/x/api/`,
   `composables/useX` → `entities/x/model/x.service.ts`, компоненты → `entities/x/ui/`,
   сценарии → `features/`. Плагин fetch не меняется.
