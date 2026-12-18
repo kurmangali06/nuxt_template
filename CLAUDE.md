@@ -92,7 +92,7 @@ app/
     api/<entity>.repository.ts  все URL сущности
     model/<entity>.dto.ts       типы ответа
     model/<entity>.store.ts     Pinia setup-стор: только состояние сущности
-    model/<entity>.service.ts   запросы: useExecutor + репозиторий → запись в стор
+    model/<entity>.service.ts   запросы: чтение — useLazyAsyncData, изменение — useExecutor
     ui/                         компоненты сущности
     index.ts                    публичный API сущности
   shared/                       api/base.repository.ts, api/useExecutor.ts, store/ (глобальные сторы),
@@ -104,8 +104,9 @@ app/
   - стор сущности — `entities/<x>/model/<x>.store.ts`, фичи — `features/…/model/<x>.store.ts`,
     общее для приложения (корзина, профиль, приложение) — `shared/store/<x>.store.ts`;
   - `defineStore(STORE_ID, () => { … })` — setup-стиль, `const STORE_ID = '<x>'` в начале файла;
-  - **стор хранит состояние, запросов в нём нет**: сервис сущности зовёт репозиторий через
-    `useExecutor` и пишет результат в стор; компонент берёт поля через `storeToRefs(useXStore())`;
+  - **стор хранит состояние, запросов в нём нет**: сервис сущности зовёт репозиторий
+    (`useLazyAsyncData` / `useExecutor`) и пишет результат в стор; компонент берёт поля через
+    `storeToRefs(useXStore())`;
   - **в состоянии нет функций** (колбэков в `ref`): при SSR `devalue` их не сериализует — в
     mechta-site один такой `ref` уронил пререндер 430 маршрутов;
   - состояние одного запроса или компонента в стор не выносить — локальный `ref`.
@@ -121,7 +122,8 @@ app/
 ## Запросы к API
 
 ```
-компонент/страница → composable (useXxx) → useExecutor → repository → $api (plugins/fetch) → API
+чтение (GET):     компонент → composable (useXxx) → useLazyAsyncData → repository → $api → API
+изменение (POST/PUT/DELETE): компонент → composable → useExecutor → repository → $api → API
 ```
 - **URL API — только в репозиториях.** В компонентах, страницах, composables нет `$fetch`,
   `fetch`, `useFetch` с URL.
@@ -136,13 +138,35 @@ app/
 - **Репозиторий** — класс от `BaseRepository` (`resource` в конструкторе, `$fetch` →
   `useNuxtApp().$api`), синглтон `export const itemRepository = new ItemRepository()`. Методы
   `async`, с типом ответа; без состояния, UI и тостов.
-- **`useExecutor`** — лоадер, `onResult`/`onError`/`onComplete`, тост при `showError`, ошибку
-  пробрасывает. **`useLoading(key?)`** — счётчик; с `key` общий через `useState`.
+- **`useExecutor`** — для изменений (POST/PUT/DELETE): лоадер, `onResult`/`onError`/`onComplete`,
+  тост при `showError`, ошибку пробрасывает. **`useLoading(key?)`** — счётчик; с `key` общий через
+  `useState`.
 - Ошибка — `FetchError` ofetch (`statusCode`, `data`), тип `ApiError` в `types/api.ts`, текст —
   `apiErrorMessage(err)`; без `response` — нет сети или таймаут. Коды ошибок бэка → русский текст
   в одном месте. В проде тело ошибки в консоль не писать (там могут быть личные данные).
 - Типы ответов — в `snake_case`, как JSON gateway. Пагинация — `page` с 0, `page_size`.
 - Старые проекты со слоем `useApi()` (админка OTA) продолжают через него; два слоя не смешивать.
+
+### GET-запросы: `useLazyAsyncData`
+
+Данные для показа читаются через **`useLazyAsyncData`** в composable (в FSD — в сервисе сущности),
+вызов — репозиторий. Ленивый вариант не блокирует переход: страница открывается сразу, пока идёт
+запрос — `status === 'pending'` (скелетон).
+
+- **`watch: [...]`** — список реактивных переменных (фильтры, страница, `route.query`, локаль):
+  при изменении любой запрос повторяется сам. Свой `watch(…, () => refresh())` не писать.
+- **Ключ — уникальный и зависит от параметров**: функция ``() => `items-${page.value}` ``. Смена
+  ключа — новый запрос и отдельный кэш; ключ-строка, собранная один раз, отдаёт кэш старых
+  параметров. В `watch` — то, что влияет на запрос, но в ключ не входит.
+- `default: () => []` — без `null` в шаблоне; `transform` — привести ответ к виду для UI.
+- `server: false` — для данных, которым нужен вход пользователя (кабинет); в SPA (`ssr: false`)
+  не важно.
+- `data`, `status`, `error`, `refresh` — из результата; ошибку показать в UI (`error.value`), тоста
+  сам по себе нет.
+- **Не откладывать запрос до `onMounted`** и не делать `immediate: false` + `execute()` — это
+  пустой экран и лишний кадр до сети. Вызов — на верхнем уровне `setup`/composable.
+- Повторный заход с тем же ключом отдаёт кэш без запроса; свежие данные — `refresh()` после
+  изменения или `getCachedData: () => undefined`.
 
 ```ts
 // app/repositories/item.repository.ts
@@ -151,22 +175,41 @@ export class ItemRepository extends BaseRepository {
   async list(params: ListParams) {
     return await this.$fetch<ListRep<Item>>(`/${this.resource}`, { method: 'GET', query: params })
   }
+  async remove(id: string) {
+    return await this.$fetch<void>(`/${this.resource}/${id}`, { method: 'DELETE' })
+  }
 }
 export const itemRepository = new ItemRepository()
 
 // app/composables/useItems.ts
 export function useItems() {
-  const items = useState<Item[]>('items.list', () => [])
-  const loading = useLoading('items')
-  async function load() {
+  const route = useRoute()
+  const page = computed(() => Number(route.query.page ?? 0))
+  const search = ref('')
+
+  // чтение: перезапрос при смене page и search
+  const { data: items, status, error, refresh } = useLazyAsyncData(
+    () => `items-${page.value}`,
+    () => itemRepository.list({ page: page.value, page_size: 50, search: search.value }),
+    {
+      watch: [search],
+      default: () => [] as Item[],
+      transform: rep => rep.results,
+    },
+  )
+
+  // изменение: через useExecutor, затем обновить список
+  const removing = useLoading('items.remove')
+  async function remove(id: string) {
     await useExecutor({
-      request: () => itemRepository.list({ page: 0, page_size: 50 }),
-      loadingState: loading,
+      request: () => itemRepository.remove(id),
+      loadingState: removing,
       showError: true,
-      onResult: rep => { items.value = rep.results },
+      onResult: () => refresh(),
     }).catch(() => {})
   }
-  return { items, isLoading: loading.isLoading, load }
+
+  return { items, search, isLoading: computed(() => status.value === 'pending'), error, remove }
 }
 ```
 Образец рабочего кода (плагин fetch, перехватчики, репозитории, `useExecutor`, `useLoading`) —
@@ -360,7 +403,7 @@ immutable — **только** файлам с хешем или версией 
    `types/api.ts`.
 3. Подключить SDK входа: его плагин кладёт `$auth` (`getToken`, `refresh`, `login`), оттуда берёт
    токен `interceptors/auth.ts`.
-4. Первая сущность — по образцу `item.repository.ts` + `useItems.ts`.
+4. Первая сущность — по образцу `item.repository.ts` + `useItems.ts` (чтение — `useLazyAsyncData`).
 5. `nuxt.config.ts`: `compressPublicAssets`, `sourcemap.client: false`.
 6. husky + lint-staged + commitlint — раздел «Проверка при коммите».
 
