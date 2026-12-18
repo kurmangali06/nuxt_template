@@ -21,8 +21,10 @@
 | Auth | `@mechta-dev/auth-js` (OIDC Code + PKCE S256) → `Authorization: Bearer` |
 | Node | 24 |
 
-Не добавлять без причины: Pinia (хватает `useState` и composables), axios (есть ofetch), другой
-UI-кит, CSS-препроцессоры, moment/lodash (есть `Intl` и нативные методы). Новая зависимость —
+Состояние: маленький проект — `useState` в composables, **без Pinia**; большой (FSD) — **Pinia**
+setup-сторы (раздел «Большой»). Не добавлять без причины: axios (есть ofetch), другой UI-кит,
+CSS-препроцессоры, moment (есть `Intl`); lodash — только `lodash-es` с импортом отдельных функций
+(`import { debounce } from 'lodash-es'`), и только там, где нет нативного аналога. Новая зависимость —
 только если экономит заметный объём кода; смотреть её вес в бандле.
 
 ---
@@ -77,8 +79,8 @@ UI-кит, CSS-препроцессоры, moment/lodash (есть `Intl` и н�
 - Автоимпорт Nuxt — только `composables/`, `utils/`, `components/`. Репозитории и типы
   импортировать явно: `~/repositories/item.repository`, `import type { Item } from '~/types/api'`.
 - Рост (>7 сущностей или параллельная работа): `repositories/x` → `entities/x/api/`,
-  `composables/useX` → `entities/x/model/x.service.ts`, компоненты → `entities/x/ui/`,
-  сценарии → `features/`. Плагин fetch не меняется.
+  `composables/useX` → `entities/x/model/x.service.ts` (+ `x.store.ts`, если состояние общее),
+  компоненты → `entities/x/ui/`, сценарии → `features/`. Плагин fetch не меняется.
 
 ### Большой (FSD)
 ```
@@ -89,14 +91,24 @@ app/
   entities/<entity>/
     api/<entity>.repository.ts  все URL сущности
     model/<entity>.dto.ts       типы ответа
-    model/<entity>.service.ts   useXxxService(): useExecutor + useLoading + состояние
+    model/<entity>.store.ts     Pinia setup-стор: только состояние сущности
+    model/<entity>.service.ts   запросы: useExecutor + репозиторий → запись в стор
     ui/                         компоненты сущности
     index.ts                    публичный API сущности
-  shared/                       api/base.repository.ts, api/useExecutor.ts,
+  shared/                       api/base.repository.ts, api/useExecutor.ts, store/ (глобальные сторы),
                                 lib/composables/useLoading.ts, model/, ui/, lib/, types/
 ```
 - **Импорты только вниз**: `pages → widgets → features → entities → shared`.
 - Снаружи сущности — только из `~/entities/<x>` (index.ts); entity не импортирует другую entity напрямую.
+- **Состояние — Pinia setup-сторы** (`@pinia/nuxt`), как в mechta-site:
+  - стор сущности — `entities/<x>/model/<x>.store.ts`, фичи — `features/…/model/<x>.store.ts`,
+    общее для приложения (корзина, профиль, приложение) — `shared/store/<x>.store.ts`;
+  - `defineStore(STORE_ID, () => { … })` — setup-стиль, `const STORE_ID = '<x>'` в начале файла;
+  - **стор хранит состояние, запросов в нём нет**: сервис сущности зовёт репозиторий через
+    `useExecutor` и пишет результат в стор; компонент берёт поля через `storeToRefs(useXStore())`;
+  - **в состоянии нет функций** (колбэков в `ref`): при SSR `devalue` их не сериализует — в
+    mechta-site один такой `ref` уронил пререндер 430 маршрутов;
+  - состояние одного запроса или компонента в стор не выносить — локальный `ref`.
 - Несколько API (основной, SEO, бандлы) — по инстансу в `plugins/fetch/index.ts`
   (`provide: { api, apiSeo, apiBundle }`) и по базовому классу репозитория на каждый.
 - SSR: на сервере `baseURL` может быть внутренним (`serverApiBase`), куки — `useRequestHeaders(['cookie'])`;
